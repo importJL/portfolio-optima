@@ -77,6 +77,79 @@ function calculateCovarianceMatrix(returnsMatrix: number[][]): number[][] {
   return covMatrix;
 }
 
+// CVaR Optimization using Monte Carlo Simulation
+// Minimizes CVaR (Conditional Value at Risk) at the given confidence level
+function optimizeCVaR(
+  returnsMatrix: number[][], // Each row is an asset, each column is a time period
+  confidenceLevel: number = 0.95,
+  targetReturn?: number
+): { weights: number[], cvar: number, var: number, expectedReturn: number } {
+  const numAssets = returnsMatrix.length;
+  const numPeriods = returnsMatrix[0].length;
+  const alpha = confidenceLevel;
+  
+  // Calculate expected returns (annualized)
+  const expectedReturns = returnsMatrix.map(assetReturns => 
+    (assetReturns.reduce((sum, val) => sum + val, 0) / assetReturns.length) * 252
+  );
+  
+  // Monte Carlo simulation to find minimum CVaR portfolio
+  const numPortfolios = 5000;
+  let minCVaR = Infinity;
+  let bestWeights = Array(numAssets).fill(1 / numAssets);
+  let bestVaR = 0;
+  let bestExpectedReturn = 0;
+  
+  for (let i = 0; i < numPortfolios; i++) {
+    // Generate random weights
+    let weights = Array(numAssets).fill(0).map(() => Math.random());
+    const sum = weights.reduce((a, b) => a + b, 0);
+    weights = weights.map(w => w / sum);
+    
+    // Calculate portfolio return for each time period
+    const portfolioReturns: number[] = [];
+    for (let t = 0; t < numPeriods; t++) {
+      let portReturn = 0;
+      for (let j = 0; j < numAssets; j++) {
+        portReturn += weights[j] * returnsMatrix[j][t];
+      }
+      portfolioReturns.push(portReturn);
+    }
+    
+    // Calculate expected return
+    const portExpectedReturn = weights.reduce((sum, w, idx) => sum + w * expectedReturns[idx], 0);
+    
+    // If target return is specified, skip portfolios that don't meet the target
+    if (targetReturn !== undefined && portExpectedReturn < targetReturn) {
+      continue;
+    }
+    
+    // Sort returns for VaR/CVaR calculation
+    const sortedReturns = [...portfolioReturns].sort((a, b) => a - b);
+    const varIndex = Math.floor((1 - alpha) * numPeriods);
+    const varValue = -sortedReturns[varIndex];
+    
+    // Calculate CVaR (average of returns beyond VaR)
+    const tailReturns = sortedReturns.slice(0, varIndex + 1);
+    const cvarValue = -tailReturns.reduce((a, b) => a + b, 0) / tailReturns.length;
+    
+    // Check if this is the best CVaR
+    if (cvarValue < minCVaR) {
+      minCVaR = cvarValue;
+      bestWeights = weights;
+      bestVaR = varValue;
+      bestExpectedReturn = portExpectedReturn;
+    }
+  }
+  
+  return {
+    weights: bestWeights,
+    cvar: minCVaR,
+    var: bestVaR,
+    expectedReturn: bestExpectedReturn
+  };
+}
+
 app.post('/api/portfolio', async (req, res) => {
   try {
     let { tickers, days, views } = req.body;
@@ -396,6 +469,60 @@ app.post('/api/portfolio', async (req, res) => {
       }
     }
 
+    // CVaR Optimization
+    // Calculate daily returns for CVaR (not annualized)
+    const dailyReturnsMatrix = returnsMatrix;
+    
+    // Optimize for minimum CVaR at 95% confidence level
+    let cvarResult95;
+    try {
+      cvarResult95 = optimizeCVaR(dailyReturnsMatrix, 0.95);
+    } catch (e) {
+      console.error('CVaR 95% optimization error:', e);
+      cvarResult95 = {
+        weights: Array(tickers.length).fill(1 / tickers.length),
+        cvar: 0,
+        var: 0,
+        expectedReturn: expectedReturns.reduce((a, b) => a + b, 0) / expectedReturns.length
+      };
+    }
+    
+    // Calculate risk metrics for CVaR portfolio (95%)
+    const cvar95Weights = cvarResult95.weights;
+    const cvar95Return = cvar95Weights.reduce((sum, w, idx) => sum + w * expectedReturns[idx], 0);
+    let cvar95Var = 0;
+    for (let j = 0; j < tickers.length; j++) {
+      for (let k = 0; k < tickers.length; k++) {
+        cvar95Var += cvar95Weights[j] * cvar95Weights[k] * covMatrix[j][k];
+      }
+    }
+    const cvar95Risk = Math.sqrt(cvar95Var);
+    const cvar95Sharpe = cvar95Risk > 0 ? (cvar95Return - riskFreeRate) / cvar95Risk : 0;
+    
+    // Also optimize at 99% confidence level for comparison
+    let cvarResult99;
+    try {
+      cvarResult99 = optimizeCVaR(dailyReturnsMatrix, 0.99);
+    } catch (e) {
+      console.error('CVaR 99% optimization error:', e);
+      cvarResult99 = {
+        weights: Array(tickers.length).fill(1 / tickers.length),
+        cvar: 0,
+        var: 0,
+        expectedReturn: expectedReturns.reduce((a, b) => a + b, 0) / expectedReturns.length
+      };
+    }
+    const cvar99Weights = cvarResult99.weights;
+    const cvar99Return = cvar99Weights.reduce((sum, w, idx) => sum + w * expectedReturns[idx], 0);
+    let cvar99Var = 0;
+    for (let j = 0; j < tickers.length; j++) {
+      for (let k = 0; k < tickers.length; k++) {
+        cvar99Var += cvar99Weights[j] * cvar99Weights[k] * covMatrix[j][k];
+      }
+    }
+    const cvar99Risk = Math.sqrt(cvar99Var);
+    const cvar99Sharpe = cvar99Risk > 0 ? (cvar99Return - riskFreeRate) / cvar99Risk : 0;
+
     res.json({
       optimizedTickers: tickers,
       historicalData,
@@ -425,6 +552,28 @@ app.post('/api/portfolio', async (req, res) => {
           expectedReturn: rpReturn,
           risk: rpRisk,
           sharpeRatio: rpSharpe
+        }
+      },
+      cvar: {
+        confidenceLevel95: {
+          weights: cvar95Weights,
+          metrics: {
+            expectedReturn: cvar95Return,
+            risk: cvar95Risk,
+            sharpeRatio: cvar95Sharpe,
+            cvar: cvarResult95.cvar,
+            var: cvarResult95.var
+          }
+        },
+        confidenceLevel99: {
+          weights: cvar99Weights,
+          metrics: {
+            expectedReturn: cvar99Return,
+            risk: cvar99Risk,
+            sharpeRatio: cvar99Sharpe,
+            cvar: cvarResult99.cvar,
+            var: cvarResult99.var
+          }
         }
       },
       monteCarlo: {

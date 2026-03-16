@@ -408,6 +408,18 @@ export default function PortfolioWorkspace({ initialTickers, isNewsTab, articleT
                             <td className="py-3 text-right data-number">{formatPercent(data.riskParity.metrics.risk)}</td>
                             <td className="py-3 text-right data-number font-semibold text-blue-800">{data.riskParity.metrics.sharpeRatio.toFixed(2)}</td>
                           </tr>
+                          <tr className="border-b border-slate-200 hover:bg-slate-50 transition-colors">
+                            <td className="py-3 font-semibold text-slate-800">CVaR (95%)</td>
+                            <td className="py-3 text-right data-number">{formatPercent(data.cvar?.confidenceLevel95?.metrics?.expectedReturn || 0)}</td>
+                            <td className="py-3 text-right data-number">{formatPercent(data.cvar?.confidenceLevel95?.metrics?.risk || 0)}</td>
+                            <td className="py-3 text-right data-number font-semibold text-blue-800">{data.cvar?.confidenceLevel95?.metrics?.sharpeRatio?.toFixed(2) || '0.00'}</td>
+                          </tr>
+                          <tr className="border-b border-slate-200 hover:bg-slate-50 transition-colors">
+                            <td className="py-3 font-semibold text-slate-800">CVaR (99%)</td>
+                            <td className="py-3 text-right data-number">{formatPercent(data.cvar?.confidenceLevel99?.metrics?.expectedReturn || 0)}</td>
+                            <td className="py-3 text-right data-number">{formatPercent(data.cvar?.confidenceLevel99?.metrics?.risk || 0)}</td>
+                            <td className="py-3 text-right data-number font-semibold text-blue-800">{data.cvar?.confidenceLevel99?.metrics?.sharpeRatio?.toFixed(2) || '0.00'}</td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
@@ -426,6 +438,7 @@ export default function PortfolioWorkspace({ initialTickers, isNewsTab, articleT
                             <th className="pb-3 font-semibold text-right">Markowitz</th>
                             <th className="pb-3 font-semibold text-right">Black-Litterman</th>
                             <th className="pb-3 font-semibold text-right">Risk Parity</th>
+                            <th className="pb-3 font-semibold text-right">CVaR (95%)</th>
                             <th className="pb-3 font-semibold text-right">Implied Return (BL)</th>
                           </tr>
                         </thead>
@@ -439,6 +452,9 @@ export default function PortfolioWorkspace({ initialTickers, isNewsTab, articleT
                               </td>
                               <td className="py-3 text-right data-number text-emerald-700">
                                 {formatPercent(data.riskParity.weights[idx])}
+                              </td>
+                              <td className="py-3 text-right data-number text-orange-700">
+                                {formatPercent(data.cvar?.confidenceLevel95?.weights?.[idx] || 0)}
                               </td>
                               <td className="py-3 text-right data-number text-slate-500">
                                 {formatPercent(data.blackLitterman.expectedReturns[idx])}
