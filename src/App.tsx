@@ -76,7 +76,7 @@ export default function App() {
       <nav className="bg-slate-900 text-white px-6 py-3 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3 mr-8">
           <Briefcase className="w-6 h-6 text-emerald-400" />
-          <span className="text-lg font-serif font-bold tracking-tight">FinOptima</span>
+          <span className="text-lg font-serif font-bold tracking-tight">Portfolio Optima</span>
         </div>
         <div className="flex gap-4 overflow-x-auto no-scrollbar">
           <button 

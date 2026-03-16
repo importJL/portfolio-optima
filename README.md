@@ -1,4 +1,4 @@
-# FinOptima
+# Portfolio Optima
 
 ## Run Locally
 
