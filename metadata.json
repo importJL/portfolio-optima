@@ -1,0 +1,5 @@
+{
+  "name": "Portfolio Optimizer",
+  "description": "A financial tool to optimize portfolios using Markowitz and Black-Litterman models.",
+  "requestFramePermissions": []
+}
